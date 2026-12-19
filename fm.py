@@ -135,7 +135,7 @@ def item_delete(target: Path) -> None:
         logging.error("Ошибка удаления %s: %s", target, exc)
         print(f"Не удалось удалить объект: {exc}")
 
-def open_file(target: Path) -> None:
+def file_open(target: Path) -> None:
     if not target.exists():
         print(f"Файл не найден: {target}")
         return
@@ -154,6 +154,67 @@ def open_file(target: Path) -> None:
     except (OSError, subprocess.SubprocessError) as exc:
         logging.error("Ошибка открытия файла %s: %s", resolved, exc)
         print(f"Не удалось открыть файл: {exc}")
+
+def item_search(
+    current: Path,
+    query: str = "",
+    ext: set[str] | None = None,
+) -> list[Path]:
+    root = current.resolve()
+    if not root.exists():
+        print(f"Каталог не найден: {root}")
+        return []
+    if not root.is_dir():
+        print(f"Это не каталог: {root}")
+        return []
+    needle = query.strip().lower()
+    normalized_ext = {
+        e.lower() if e.startswith(".") else f".{e.lower()}"
+        for e in (ext or set())
+        if e.strip()
+    }
+    matches: list[Path] = []
+    def on_walk_error(exc: OSError) -> None:
+        logging.error("Ошибка обхода при поиске %s: %s", exc.filename, exc)
+    try:
+        for dirpath, dirnames, filenames in os.walk(root, onerror=on_walk_error):
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if not d.startswith(".") and d not in IGNORED
+            ]
+            dirnames.sort(key=str.lower)
+            current_dir = Path(dirpath)
+            visible_files = sorted(
+                (
+                    f
+                    for f in filenames
+                    if not f.startswith(".") and f not in IGNORED
+                ),
+                key=str.lower,
+            )
+            for name in [*dirnames, *visible_files]:
+                item_path = current_dir / name
+                name_matches = not needle or needle in name.lower()
+                if normalized_ext:
+                    if item_path.is_dir():
+                        continue
+                    ext_matches = item_path.suffix.lower() in normalized_ext
+                else:
+                    ext_matches = True
+                if name_matches and ext_matches:
+                    matches.append(item_path)
+    except OSError as exc:
+        logging.error("Ошибка поиска в %s: %s", root, exc)
+        print(f"Не удалось выполнить поиск: {exc}")
+    logging.info(
+        "SEARCH root=%s query=%r ext=%s found=%d",
+        root,
+        query,
+        sorted(normalized_ext),
+        len(matches),
+    )
+    return matches
 
 def main() -> None:
     logging.info("START fm")
