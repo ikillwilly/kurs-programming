@@ -216,9 +216,122 @@ def item_search(
     )
     return matches
 
+def _resolve_target(current: Path, raw_path: str) -> Path:
+    expanded = Path(raw_path).expanduser()
+    return expanded if expanded.is_absolute() else current / expanded
+
 def main() -> None:
     logging.info("START fm")
-    print("fm")
+    state: dict[str, Path] = {"current": Path.cwd().resolve()}
+
+    def cmd_list() -> None:
+        dir_show(state["current"])
+
+    def cmd_cd() -> None:
+        target = input("Каталог назначения: ").strip()
+        if not target:
+            print("Путь не задан.")
+            return
+        state["current"] = dir_cd(state["current"], target)
+
+    def cmd_copy() -> None:
+        src_raw = input("Выберите объект для копирования: ").strip()
+        dst_raw = input("Выберите каталог назначения: ").strip()
+        if not src_raw or not dst_raw:
+            print("Укажите объект для копирования и назначение.")
+            return
+        copy_move(
+            _resolve_target(state["current"], src_raw),
+            _resolve_target(state["current"], dst_raw),
+            move=False,
+        )
+
+    def cmd_move() -> None:
+        src_raw = input("Выберите объект для перемещения: ").strip()
+        dst_raw = input("Выберите каталог назначения: ").strip()
+        if not src_raw or not dst_raw:
+            print("Укажите объект для перемещения и назначение.")
+            return
+        copy_move(
+            _resolve_target(state["current"], src_raw),
+            _resolve_target(state["current"], dst_raw),
+            move=True,
+        )
+
+    def cmd_delete() -> None:
+        target_raw = input("Выберите объект для удаления: ").strip()
+        if not target_raw:
+            print("Объект для удаления не задан.")
+            return
+        target = _resolve_target(state["current"], target_raw)
+        confirm = input(f"Удалить {target}? [y/N]: ").strip().lower()
+        if confirm not in {"y", "yes", "д", "да"}:
+            print("Удаление отменено.")
+            return
+        item_delete(target)
+
+    def cmd_search() -> None:
+        query = input("Введите имя объекта для поиска (или оставьте пустым): ").strip()
+        ext_raw = input("Введите расширение (или оставьте пустым): ").strip()
+        ext = {part.strip() for part in ext_raw.split(",") if part.strip()} or None
+        results = item_search(state["current"], query, ext)
+        if not results:
+            print("Совпадений не найдено.")
+            return
+        print(f"\nНайдено объектов: {len(results)}")
+        for item in results:
+            print(f"  {item}")
+
+    def cmd_open() -> None:
+        target_raw = input("Выберите файл для открытия: ").strip()
+        if not target_raw:
+            print("Файл для открытия не задан.")
+            return
+        file_open(_resolve_target(state["current"], target_raw))
+
+    actions = {
+        "1": cmd_list,
+        "2": cmd_cd,
+        "3": cmd_copy,
+        "4": cmd_move,
+        "5": cmd_delete,
+        "6": cmd_search,
+        "7": cmd_open,
+    }
+
+    menu = (
+        "\nКоманды:\n"
+        "  1 - список каталога\n"
+        "  2 - перейти в каталог\n"
+        "  3 - копировать\n"
+        "  4 - переместить\n"
+        "  5 - удалить\n"
+        "  6 - поиск\n"
+        "  7 - открыть файл\n"
+        "  0 - выход"
+    )
+
+    while True:
+        print(menu)
+        print(f"Текущий каталог: {state['current']}")
+        try:
+            choice = input("Выберите команду: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nВыход.")
+            logging.info("EXIT by interrupt")
+            break
+        if choice == "0":
+            logging.info("EXIT")
+            break
+        handler = actions.get(choice)
+        if handler is None:
+            print("Неизвестная команда.")
+            continue
+        try:
+            handler()
+        except Exception as exc:
+            logging.exception("Необработанная ошибка команды %s: %s", choice, exc)
+            print(f"Ошибка выполнения команды: {exc}")
 
 if __name__ == "__main__":
     main()
