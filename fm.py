@@ -135,6 +135,26 @@ def item_delete(target: Path) -> None:
         logging.error("Ошибка удаления %s: %s", target, exc)
         print(f"Не удалось удалить объект: {exc}")
 
+def open_file(target: Path) -> None:
+    if not target.exists():
+        print(f"Файл не найден: {target}")
+        return
+    if target.is_dir():
+        print(f"Это каталог, а не файл: {target}")
+        return
+    resolved = target.resolve()
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", str(resolved)], check=True)
+        elif sys.platform.startswith("win"):
+            os.startfile(str(resolved))
+        else:
+            subprocess.run(["xdg-open", str(resolved)], check=True)
+        logging.info("OPEN_SYSTEM %s", resolved)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logging.error("Ошибка открытия файла %s: %s", resolved, exc)
+        print(f"Не удалось открыть файл: {exc}")
+
 def main() -> None:
     logging.info("START fm")
     print("fm")
