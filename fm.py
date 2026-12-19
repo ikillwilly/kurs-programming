@@ -75,6 +75,66 @@ def dir_show(path: Path) -> None:
             size_str = "-"
         print(f"  [{kind:<4}] {entry.name:<32} {size_str:>10}")
 
+def dir_cd(current: Path, target: str) -> Path:
+    expanded = Path(target).expanduser()
+    candidate = expanded if expanded.is_absolute() else current / expanded
+    try:
+        resolved = candidate.resolve()
+    except OSError as exc:
+        logging.error("Ошибка разрешения пути %s: %s", candidate, exc)
+        print(f"Некорректный путь: {exc}")
+        return current
+    if not resolved.exists():
+        print(f"Каталог не найден: {resolved}")
+        return current
+    if not resolved.is_dir():
+        print(f"Это не каталог: {resolved}")
+        return current
+    logging.info("CD %s -> %s", current, resolved)
+    return resolved
+
+def copy_move(src: Path, dst: Path, move: bool = False) -> None:
+    if not src.exists() and not src.is_symlink():
+        print(f"Источник не найден: {src}")
+        return
+    target = dst / src.name if dst.exists() and dst.is_dir() else dst
+    try:
+        if move:
+            shutil.move(str(src), str(target))
+            logging.info("MOVE %s -> %s", src, target)
+        else:
+            if src.is_symlink():
+                os.symlink(os.readlink(src), target)
+            elif src.is_dir():
+                shutil.copytree(src, target, symlinks=True)
+            else:
+                shutil.copy2(src, target)
+            logging.info("COPY %s -> %s", src, target)
+    except (OSError, shutil.Error) as exc:
+        logging.error("Ошибка операции %s -> %s: %s", src, target, exc)
+        print(f"Не удалось выполнить операцию: {exc}")
+
+def item_delete(target: Path) -> None:
+    try:
+        resolved = target.resolve()
+    except OSError:
+        resolved = target
+    if resolved == Path("/") or resolved == Path.cwd().resolve():
+        print("Операция запрещена: нельзя удалить корневой или текущий каталог.")
+        return
+    if not target.exists() and not target.is_symlink():
+        print(f"Объект не найден: {target}")
+        return
+    try:
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        logging.info("DELETE %s", target)
+    except OSError as exc:
+        logging.error("Ошибка удаления %s: %s", target, exc)
+        print(f"Не удалось удалить объект: {exc}")
+
 def main() -> None:
     logging.info("START fm")
     print("fm")
