@@ -118,13 +118,28 @@ def dir_cd(current: Path, target: str) -> Path:
 
 
 def copy_move(src: Path, dst: Path, move: bool = False) -> None:
-    """Копирует (move=False) или перемещает (move=True) файл, каталог или ссылку."""
+    """Копирует или перемещает объект, создавая новое имя при совпадении."""
     if not src.exists() and not src.is_symlink():
         print(f"Источник не найден: {src}")
         return
-
-    # Если назначение — существующий каталог, кладём объект внутрь него.
+    # Если назначение — существующий каталог, помещаем объект внутрь него.
     target = dst / src.name if dst.exists() and dst.is_dir() else dst
+    # Проверяем, существует ли объект с таким именем.
+    if target.exists() or target.is_symlink():
+        if src.is_dir():
+            stem = target.name
+            suffix = ""
+        else:
+            stem = target.stem
+            suffix = target.suffix
+        counter = 1
+        while True:
+            new_name = f"{stem} ({counter}){suffix}"
+            new_target = target.with_name(new_name)
+            if not new_target.exists() and not new_target.is_symlink():
+                target = new_target
+                break
+            counter += 1
     try:
         if move:
             shutil.move(str(src), str(target))
@@ -137,6 +152,7 @@ def copy_move(src: Path, dst: Path, move: bool = False) -> None:
             else:
                 shutil.copy2(src, target)
             logging.info("COPY %s -> %s", src, target)
+        print(f"Операция успешно выполнена: {target.name}")
     except (OSError, shutil.Error) as exc:
         logging.error("Ошибка операции %s -> %s: %s", src, target, exc)
         print(f"Не удалось выполнить операцию: {exc}")
@@ -314,9 +330,7 @@ def main() -> None:
         item_delete(target)
 
     def cmd_search() -> None:
-        query = input(
-            "Введите имя объекта для поиска (или оставьте пустым): "
-        ).strip()
+        query = input("Введите имя объекта для поиска (или оставьте пустым): ").strip()
         ext_raw = input("Введите расширение (или оставьте пустым): ").strip()
         ext = {part.strip() for part in ext_raw.split(",") if part.strip()} or None
         results = item_search(state["current"], query, ext)
