@@ -149,7 +149,7 @@ def item_delete(target: Path) -> None:
     except OSError:
         resolved = target
 
-    if resolved == Path("/") or resolved == Path.cwd().resolve():
+    if resolved.parent == resolved or resolved == Path.cwd().resolve():
         print("Операция запрещена: нельзя удалить корневой или текущий каталог.")
         return
 
